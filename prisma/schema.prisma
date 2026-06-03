@@ -1,0 +1,287 @@
+// LintWise — Full Prisma Schema
+// Run: npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────
+
+enum Role {
+  USER
+  PREMIUM
+  ADMIN
+}
+
+enum ReviewStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum IssueCategory {
+  SECURITY
+  PERFORMANCE
+  QUALITY
+  STYLE
+  DOCUMENTATION
+  TESTING
+  DEPENDENCIES
+}
+
+enum IssueSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TeamRole {
+  OWNER
+  MEMBER
+}
+
+enum NotificationType {
+  REVIEW_COMPLETED
+  REVIEW_FAILED
+  CRITICAL_ISSUE
+  MENTION
+  COMMENT_REPLY
+  TEAM_INVITE
+}
+
+enum WebhookEvent {
+  REVIEW_COMPLETED
+  REVIEW_FAILED
+  CRITICAL_ISSUE_FOUND
+}
+
+// ─────────────────────────────────────────────────────────────────
+// User
+// ─────────────────────────────────────────────────────────────────
+
+model User {
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @unique
+  password            String
+  role                Role      @default(USER)
+  isVerified          Boolean   @default(false)
+  verificationToken   String?
+  verificationExpiry  DateTime?
+  resetToken          String?
+  resetTokenExpiry    DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  avatarUrl                 String?
+  notificationPreferences   Json?
+  stripeCustomerId          String?   @unique
+  subscriptionEndDate       DateTime?
+  cancelAtPeriodEnd         Boolean   @default(false)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  reviews         Review[]
+  snippets        CodeSnippet[]
+  collections     Collection[]
+  ownedTeams      Team[]         @relation("TeamOwner")
+  teamMemberships TeamMember[]
+  comments        Comment[]
+  notifications   Notification[]
+  webhooks        Webhook[]
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Reviews
+// ─────────────────────────────────────────────────────────────────
+
+model Review {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String?
+  language     String
+  code         String       @db.Text
+  status       ReviewStatus @default(PENDING)
+  overallScore Int?
+  summary      String?      @db.Text
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  issues   Issue[]
+  comments Comment[]
+}
+
+model Issue {
+  id          String        @id @default(cuid())
+  reviewId    String
+  review      Review        @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  category    IssueCategory
+  severity    IssueSeverity
+  title       String
+  description String        @db.Text
+  suggestion  String?       @db.Text
+  lineStart   Int?
+  lineEnd     Int?
+  fileName    String?
+  createdAt   DateTime      @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Code Management
+// ─────────────────────────────────────────────────────────────────
+
+model CodeSnippet {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  language  String
+  code      String           @db.Text
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  versions SnippetVersion[]
+}
+
+model SnippetVersion {
+  id        String      @id @default(cuid())
+  snippetId String
+  snippet   CodeSnippet @relation(fields: [snippetId], references: [id], onDelete: Cascade)
+  code      String      @db.Text
+  version   Int
+  createdAt DateTime    @default(now())
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  isPublic    Boolean  @default(false)
+  shareToken  String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items CollectionItem[]
+}
+
+model CollectionItem {
+  id           String     @id @default(cuid())
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  reviewId     String?
+  snippetId    String?
+  addedAt      DateTime   @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Teams
+// ─────────────────────────────────────────────────────────────────
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User     @relation("TeamOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members TeamMember[]
+  invites TeamInvite[]
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  @@unique([teamId, userId])
+}
+
+model TeamInvite {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Comments
+// ─────────────────────────────────────────────────────────────────
+
+model Comment {
+  id        String    @id @default(cuid())
+  reviewId  String
+  review    Review    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String    @db.Text
+  parentId  String?
+  parent    Comment?  @relation("Replies", fields: [parentId], references: [id])
+  replies   Comment[] @relation("Replies")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Notifications
+// ─────────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Webhooks
+// ─────────────────────────────────────────────────────────────────
+
+model Webhook {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url       String
+  events    WebhookEvent[]
+  secret    String
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  deliveries WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id          String       @id @default(cuid())
+  webhookId   String
+  webhook     Webhook      @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event       WebhookEvent
+  payload     Json
+  statusCode  Int?
+  attempts    Int          @default(0)
+  deliveredAt DateTime?
+  createdAt   DateTime     @default(now())
+}
