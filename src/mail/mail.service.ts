@@ -14,7 +14,10 @@ export class MailService {
 
   constructor(private readonly config: ConfigService) {
     this.from = config.get<string>('mail.from', 'noreply@lintwise.com');
-    this.frontendUrl = config.get<string>('frontendUrl', 'http://localhost:5173');
+    this.frontendUrl = (config.get<string>('frontendUrl', 'http://localhost:5173') ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)[0];
     const port = config.get<number>('port', 3000);
     this.apiUrl = `http://localhost:${port}/api/v1`;
     this.isDev = config.get<string>('nodeEnv', 'development') !== 'production';

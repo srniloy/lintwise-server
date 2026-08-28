@@ -56,7 +56,10 @@ export class SubscriptionService {
   }
 
   private get frontendUrl(): string {
-    return this.config.get<string>('frontendUrl', 'http://localhost:5173');
+    return (this.config.get<string>('frontendUrl', 'http://localhost:5173') ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)[0];
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────

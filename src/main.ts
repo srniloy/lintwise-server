@@ -15,6 +15,14 @@ async function bootstrap() {
   const port = config.get<number>('port', 3000);
   const frontendUrl = config.get<string>('frontendUrl', 'http://localhost:5173');
 
+  // FRONTEND_URL may be a comma-separated list of allowed origins.
+  // Pass them as an array so CORS reflects only the single matching origin
+  // instead of emitting an invalid comma-separated header value.
+  const allowedOrigins = frontendUrl
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   // ── Security headers ──────────────────────────────────────────────
   app.use(
     helmet({
@@ -56,7 +64,7 @@ async function bootstrap() {
 
   // ── CORS ──────────────────────────────────────────────────────────
   app.enableCors({
-    origin: frontendUrl,
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true,

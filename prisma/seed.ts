@@ -6,6 +6,11 @@
  *   admin@lintwise.com   → Admin1234!
  *   premium@lintwise.com → Premium1!
  *   user@lintwise.com    → User1234!
+ *
+ * Demo auto-login accounts (used by the frontend "Quick Demo Login"):
+ *   john@gmail.com   → Ab@112233   (PREMIUM)
+ *   jane@gmail.com   → Ab@112233   (USER)
+ *   admin@gmail.com  → Ab@112233   (ADMIN)
  */
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -33,6 +38,24 @@ async function main() {
       email: 'user@lintwise.com',
       password: 'User1234!',
       role: 'USER' as const,
+    },
+    {
+      name: 'John (Premium)',
+      email: 'john@gmail.com',
+      password: 'Ab@112233',
+      role: 'PREMIUM' as const,
+    },
+    {
+      name: 'Jane (Regular)',
+      email: 'jane@gmail.com',
+      password: 'Ab@112233',
+      role: 'USER' as const,
+    },
+    {
+      name: 'Admin (Demo)',
+      email: 'admin@gmail.com',
+      password: 'Ab@112233',
+      role: 'ADMIN' as const,
     },
   ];
 
